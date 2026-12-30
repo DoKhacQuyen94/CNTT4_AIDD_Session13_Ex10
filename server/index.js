@@ -81,7 +81,13 @@ createServer(async (request, response) => {
   }
   if (request.method === 'GET' && url.pathname === '/api/rooms') {
     const date = url.searchParams.get('date');
-    const capacityCheck = parseMinCapacity(url.searchParams.get('minCapacity'));
+    const minCapacityValues = url.searchParams.getAll('minCapacity');
+    if (minCapacityValues.length > 1) {
+      return send(response, 400, {
+        error: 'Tham số số người dự họp không hợp lệ (bị trùng lặp).',
+      });
+    }
+    const capacityCheck = parseMinCapacity(minCapacityValues[0] ?? null);
     if (!capacityCheck.valid) {
       return send(response, 400, {error: capacityCheck.error});
     }

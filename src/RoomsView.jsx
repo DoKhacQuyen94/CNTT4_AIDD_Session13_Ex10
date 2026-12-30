@@ -7,16 +7,19 @@ export default function RoomsView({onBookRoom}) {
   const [attendeesInput, setAttendeesInput] = useState('');
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState('');
 
   const {valid, minCapacity, error: filterError} = parseMinCapacity(attendeesInput);
 
   useEffect(() => {
     if (!valid) {
+      setError('');
       setLoading(false);
       return undefined;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     setLoading(true);
     setError('');
@@ -26,7 +29,7 @@ export default function RoomsView({onBookRoom}) {
       params.set('minCapacity', String(minCapacity));
     }
 
-    fetch(`/api/rooms?${params.toString()}`)
+    fetch(`/api/rooms?${params.toString()}`, {signal: controller.signal})
       .then(async (response) => {
         const data = await response.json().catch(() => null);
         if (!response.ok) {
@@ -35,10 +38,15 @@ export default function RoomsView({onBookRoom}) {
         return data;
       })
       .then((data) => {
-        if (!cancelled) setRooms(Array.isArray(data) ? data : []);
+        if (!cancelled) {
+          setRooms(Array.isArray(data) ? data : []);
+          setHasLoaded(true);
+        }
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled && err.name !== 'AbortError') {
+          setError(err.message);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -46,6 +54,7 @@ export default function RoomsView({onBookRoom}) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [date, valid, minCapacity]);
 
@@ -71,24 +80,28 @@ export default function RoomsView({onBookRoom}) {
             value={attendeesInput}
             onChange={(event) => setAttendeesInput(event.target.value)}
             placeholder="Tất cả"
-            aria-label="Số người dự họp"
             aria-invalid={Boolean(filterError)}
+            aria-describedby={filterError ? 'room-capacity-error' : undefined}
           />
         </label>
       </div>
 
       {filterError && (
-        <p className="feedback error" role="alert">
+        <p id="room-capacity-error" className="feedback error" role="alert">
           {filterError}
         </p>
       )}
-      {error && (
+      {!filterError && error && (
         <p className="feedback error" role="alert">
           {error}
         </p>
       )}
 
-      {loading ? (
+      {filterError ? (
+        <p className="muted-text">
+          Vui lòng nhập số người hợp lệ hoặc để trống để xem tất cả phòng họp.
+        </p>
+      ) : error ? null : loading && !hasLoaded ? (
         <p className="muted-text">Đang tải danh sách phòng...</p>
       ) : rooms.length === 0 ? (
         <p className="muted-text">
@@ -97,7 +110,7 @@ export default function RoomsView({onBookRoom}) {
             : 'Chưa có phòng họp nào.'}
         </p>
       ) : (
-        <div className="card-grid">
+        <div className="card-grid" aria-busy={loading}>
           {rooms.map((room) => {
             const slots = room.bookedSlots || [];
             return (
